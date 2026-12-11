@@ -376,33 +376,60 @@ function initAllAnimations() {
     renderFooter();
     initAllAnimations();
 
-    async function loadTeam() {
-      const grid = document.getElementById("team-grid-large");
-      try {
-        const { data, error } = await supabase
-          .from("team_members")
-          .select("*")
-          .eq("active", true)
-          .order("display_order", { ascending: true });
-        if (error) throw error;
+    // Equipo de respaldo (igual que en index.html): se muestra si Supabase
+    // no responde o si la tabla team_members todavía está vacía.
+    const DEMO_TEAM = [
+      {
+        id: "demo-team-1", name: "Lic. Tania Simkin", role: "Directora",
+        photo_url: "https://i.ibb.co/DHVQFYWR/Lic-Tania-Simkin-Directora.jpg",
+        whatsapp_number: "5493491530328",
+        whatsapp_message: "Hola Tania, quiero más información sobre los cursos de Formar Capacitaciones",
+        display_order: 1,
+      },
+      {
+        id: "demo-team-2", name: "Lic. Dalia Korman", role: "Coordinadora Pedagógica",
+        photo_url: "https://i.ibb.co/k29Dpdhb/Lic-Dalia-Korman-Coordinadora.jpg",
+        whatsapp_number: "5493876054669",
+        whatsapp_message: "Hola Dalia, quiero más información sobre los cursos de Formar Capacitaciones",
+        display_order: 2,
+      },
+      {
+        id: "demo-team-3", name: "Lic. Damián Simkin", role: "RRHH",
+        photo_url: "https://i.ibb.co/kgzZZQ04/Lic-Dami-n-Simkin-RRHH.jpg",
+        whatsapp_number: "5493874537157",
+        whatsapp_message: "Hola Damián, quiero más información sobre los cursos de Formar Capacitaciones",
+        display_order: 3,
+      },
+      {
+        id: "demo-team-4", name: "Cra. Sol Camila Montenegro Trogliero", role: "Vicedirectora",
+        photo_url: "https://i.ibb.co/gLMMKntm/Contadora-Sol-Camila-Montenegro-Trogliero-Vivedirectora.jpg",
+        whatsapp_number: "5493876236285",
+        whatsapp_message: "Hola Sol, quiero más información sobre los cursos de Formar Capacitaciones",
+        display_order: 4,
+      },
+    ];
 
-        if (!data || data.length === 0) {
-          grid.innerHTML = `<p class="muted text-center" style="grid-column:1/-1;">Todavía no cargaste miembros del equipo. Agregalos desde el panel de administración.</p>`;
-          return;
-        }
-
-        // La tabla real en Supabase usa "profession" y "whatsapp" (no
-        // "role" / "whatsapp_number"); los normalizamos acá.
-        const team = data.map((m) => ({
+    /** Completa role / WhatsApp faltantes cruzando por nombre con DEMO_TEAM. */
+    function fillMissingTeamFields(team) {
+      return team.map((m) => {
+        const known = DEMO_TEAM.find(
+          (d) => d.name.trim().toLowerCase() === (m.name || "").trim().toLowerCase()
+        );
+        if (!known) return m;
+        return {
           ...m,
-          role: m.role || m.profession || "",
-          whatsapp_number: m.whatsapp_number || m.whatsapp || "",
-          whatsapp_message: m.whatsapp_message || `Hola, quiero más información sobre los cursos de Formar Capacitaciones`,
-        }));
+          role: m.role && m.role.trim() ? m.role : known.role,
+          whatsapp_number: m.whatsapp_number && m.whatsapp_number.trim() ? m.whatsapp_number : known.whatsapp_number,
+          whatsapp_message: m.whatsapp_message && m.whatsapp_message.trim() ? m.whatsapp_message : known.whatsapp_message,
+        };
+      });
+    }
 
-        grid.innerHTML = team
-          .map(
-            (m) => `
+    function renderTeamCards(team) {
+      const grid = document.getElementById("team-grid-large");
+      grid.innerHTML = team
+        .map(
+          (m) => `
           <div class="team-card team-card-large reveal">
             <div class="team-card-photo">
               ${m.photo_url ? `<img src="${escapeHtml(m.photo_url)}" alt="${escapeHtml(m.name)}" loading="lazy" />` : ""}
@@ -415,25 +442,46 @@ function initAllAnimations() {
               </a>
             </div>
           </div>`
-          )
-          .join("");
-        initScrollReveal();
+        )
+        .join("");
+      initScrollReveal();
 
-        const teamJsonLd = {
-          "@context": "https://schema.org",
-          "@graph": team.map((m) => ({
-            "@type": "Person",
-            name: m.name,
-            jobTitle: m.role || undefined,
-            worksFor: { "@type": "EducationalOrganization", name: "Formar Capacitaciones" },
-            image: m.photo_url || undefined,
-          })),
-        };
-        document.getElementById("team-jsonld").textContent = JSON.stringify(teamJsonLd);
+      const teamJsonLd = {
+        "@context": "https://schema.org",
+        "@graph": team.map((m) => ({
+          "@type": "Person",
+          name: m.name,
+          jobTitle: m.role || undefined,
+          worksFor: { "@type": "EducationalOrganization", name: "Formar Capacitaciones" },
+          image: m.photo_url || undefined,
+        })),
+      };
+      document.getElementById("team-jsonld").textContent = JSON.stringify(teamJsonLd);
+    }
+
+    async function loadTeam() {
+      let team = [];
+      try {
+        const { data, error } = await supabase
+          .from("team_members")
+          .select("*")
+          .eq("active", true)
+          .order("display_order", { ascending: true });
+        if (error) throw error;
+
+        // La tabla real en Supabase usa "profession" y "whatsapp" (no
+        // "role" / "whatsapp_number"); los normalizamos acá.
+        team = (data ?? []).map((m) => ({
+          ...m,
+          role: m.role || m.profession || "",
+          whatsapp_number: m.whatsapp_number || m.whatsapp || "",
+          whatsapp_message: m.whatsapp_message || `Hola, quiero más información sobre los cursos de Formar Capacitaciones`,
+        }));
       } catch (err) {
-        grid.innerHTML = `<p class="muted text-center" style="grid-column:1/-1;">No se pudo cargar el equipo. Revisá la conexión con Supabase.</p>`;
         console.warn(err.message || err);
       }
+
+      renderTeamCards(team.length > 0 ? fillMissingTeamFields(team) : DEMO_TEAM);
     }
 
     loadTeam();
